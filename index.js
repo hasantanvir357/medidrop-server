@@ -1,11 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import connectDB from './src/config/db.js';
-import { notFound, errorHandler } from './src/middleware/error.js';
+import connectDB from './db.js';
 
 const app = express();
 
+// Connect MongoDB
 connectDB();
 
 app.use(
@@ -17,11 +17,8 @@ app.use(
 app.use(express.json());
 
 app.get('/', (req, res) => {
-  res.json({ message: 'MediDrop API is running...' });
+  res.json({ message: 'MediDrop Server & MongoDB Connected!' });
 });
-
-app.use(notFound);
-app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
