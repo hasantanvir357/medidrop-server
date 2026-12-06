@@ -23,8 +23,8 @@ be removed once the old JWT flow is fully retired.
 
 | File | Purpose |
 |---|---|
-| `auth.js` | Better Auth instance (MongoDB adapter, email/password, admin plugin, default-role hook). |
-| `permissions.js` | Access control: `user` / `moderator` / `admin` role definitions. |
+| `config/auth.js` | Better Auth instance (MongoDB adapter, email/password, admin plugin, default-role hook). |
+| `config/permissions.js` | Access control: `user` / `moderator` / `admin` role definitions. |
 | `middleware/auth.js` | `requireAuth` (session → `req.user`/`req.session`) and `requireRole(...roles)` (403 guard). |
 | `routes/user.js` | Example protected routes showing middleware usage. |
 | `scripts/create-admin.js` | Bootstrap script to create/promote the first admin. |

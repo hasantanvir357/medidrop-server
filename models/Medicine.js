@@ -9,6 +9,11 @@ const medicineSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     genericName: { type: String, required: true, trim: true },
     category: { type: String, required: true, trim: true },
+    severityLevel: {
+      type: String,
+      enum: ['Low', 'Medium', 'High'],
+      default: 'Low',
+    },
     manufacturer: { type: String, required: true, trim: true },
     dosageForm: { type: String, trim: true },
     strength: { type: String, trim: true },

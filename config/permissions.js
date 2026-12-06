@@ -4,21 +4,6 @@ import {
   adminAc,
 } from 'better-auth/plugins/admin/access';
 
-/**
- * Access control for the MediDrop 3-tier role system.
- *
- * Roles:
- *  - user      → regular customers (no admin powers)
- *  - moderator → staff who can review users and moderate sessions
- *  - admin     → full control (role management, deletes, bans, ...)
- *
- * NOTE: This file must be mirrored in `medidrop-client/src/lib/permissions.ts`
- * (the frontend needs the same `ac`/`roles` for `adminClient({...})`).
- * Keep both copies in sync.
- */
-
-// Reuse Better Auth's default admin statements (user + session resources)
-// so the built-in admin endpoints keep working unchanged.
 export const ac = createAccessControl(defaultStatements);
 
 /** Regular customer: no user/session management permissions. */

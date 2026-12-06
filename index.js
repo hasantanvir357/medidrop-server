@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { toNodeHandler } from 'better-auth/node';
 import connectDB from './db.js';
-import { auth } from './auth.js';
+import { auth } from './config/auth.js';
 import userRoutes from './routes/user.js';
 import medicineRoutes from './routes/medicineRoutes.js';
 import { seedMedicines } from './scripts/seed-medicines.js';

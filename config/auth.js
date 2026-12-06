@@ -1,7 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { admin } from 'better-auth/plugins';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
-import { authDb, mongoClient } from './db.js';
+import { authDb, mongoClient } from '../db.js';
 import { ac, roles } from './permissions.js';
 
 /**

@@ -9,11 +9,12 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * GET /api/medicines
- * Optional filters: ?search= (case-insensitive name/genericName), ?category=
+ * Optional filters: ?search= (case-insensitive name/genericName),
+ * ?category=, and ?severity= (Low | Medium | High).
  */
 router.get('/', async (req, res) => {
   try {
-    const { search, category } = req.query;
+    const { search, category, severity } = req.query;
     const filter = {};
 
     const searchTerm = String(search || '').trim();
@@ -25,6 +26,14 @@ router.get('/', async (req, res) => {
     const categoryTerm = String(category || '').trim();
     if (categoryTerm) {
       filter.category = { $regex: escapeRegex(categoryTerm), $options: 'i' };
+    }
+
+    const severityTerm = String(severity || '').trim();
+    if (severityTerm) {
+      filter.severityLevel = {
+        $regex: `^${escapeRegex(severityTerm)}$`,
+        $options: 'i',
+      };
     }
 
     const medicines = await Medicine.find(filter).sort({ name: 1 });

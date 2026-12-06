@@ -1,5 +1,5 @@
 import { fromNodeHeaders } from 'better-auth/node';
-import { auth } from '../auth.js';
+import { auth } from '../config/auth.js';
 
 /**
  * Authentication & role middleware for MediDrop routes.

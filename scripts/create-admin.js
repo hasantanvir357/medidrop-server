@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import connectDB, { mongoClient } from '../db.js';
-import { auth } from '../auth.js';
+import { auth } from '../config/auth.js';
 
 /**
  * Creates (or promotes) an admin account — first-admin bootstrap script.
