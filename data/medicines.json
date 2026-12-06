@@ -1,20 +1,5 @@
 [
   {
-    "name": "Napa Extend",
-    "genericName": "Paracetamol",
-    "category": "Pain Relief",
-    "severityLevel": "Low",
-    "manufacturer": "Beximco Pharmaceuticals",
-    "dosageForm": "Tablet",
-    "strength": "665mg",
-    "price": 12,
-    "stock": 120,
-    "requiresPrescription": false,
-    "description": "Extended-release paracetamol for longer-lasting relief from fever and body aches.",
-    "image": ""
-  },
-  [
-  {
     "name": "Napa 500",
     "genericName": "Paracetamol",
     "category": "Fever",
@@ -157,7 +142,6 @@
     "requiresPrescription": false,
     "description": "Liquid suspension for fever and discomfort relief."
   },
-
   {
     "name": "Amlodip 5",
     "genericName": "Amlodipine Besylate",
@@ -288,7 +272,6 @@
     "requiresPrescription": true,
     "description": "High-tier combination therapy for elevated blood pressure."
   },
-
   {
     "name": "Comet 500",
     "genericName": "Metformin Hydrochloride",
@@ -419,7 +402,6 @@
     "requiresPrescription": true,
     "description": "High-strength dual therapy for blood sugar control."
   },
-
   {
     "name": "Hepasil 70",
     "genericName": "Silymarin",
@@ -550,7 +532,6 @@
     "requiresPrescription": true,
     "description": "Intensive liver support granules for acute hepatic care."
   },
-
   {
     "name": "Napa IV 10ml",
     "genericName": "Paracetamol Injection",
@@ -681,7 +662,6 @@
     "requiresPrescription": true,
     "description": "Injectable insulin requiring cold-chain and medical care."
   },
-
   {
     "name": "Seclo 20",
     "genericName": "Omeprazole",
@@ -812,7 +792,6 @@
     "requiresPrescription": false,
     "description": "Fast liquid relief for bloating, gas, and heartburn."
   },
-
   {
     "name": "Moxacil 500",
     "genericName": "Amoxicillin",
@@ -943,7 +922,6 @@
     "requiresPrescription": true,
     "description": "Oral Cefixime capsule for moderate bacterial infections."
   },
-
   {
     "name": "Alatrol 10",
     "genericName": "Cetirizine Hydrochloride",
@@ -1074,7 +1052,6 @@
     "requiresPrescription": true,
     "description": "Bronchodilator inhaler for quick bronchospasm relief."
   },
-
   {
     "name": "Atorva 10",
     "genericName": "Atorvastatin Calcium",
@@ -1205,7 +1182,6 @@
     "requiresPrescription": true,
     "description": "Combined cardiovascular lipid and antiplatelet capsule."
   },
-
   {
     "name": "Ceevit 250",
     "genericName": "Ascorbic Acid (Vitamin C)",
@@ -1335,8 +1311,7 @@
     "stock": 85,
     "requiresPrescription": false,
     "description": "Fish oil omega-3 supplement for heart and brain wellness."
-  }
-],
+  },
   {
     "name": "Napa",
     "genericName": "Paracetamol",
@@ -1349,76 +1324,6 @@
     "stock": 200,
     "requiresPrescription": false,
     "description": "The most trusted paracetamol in Bangladesh for fever, headache and mild pain.",
-    "image": ""
-  },
-  {
-    "name": "Napa Syrup",
-    "genericName": "Paracetamol",
-    "category": "Pain Relief",
-    "severityLevel": "Low",
-    "manufacturer": "Beximco Pharmaceuticals",
-    "dosageForm": "Syrup",
-    "strength": "120mg/5ml",
-    "price": 35,
-    "stock": 80,
-    "requiresPrescription": false,
-    "description": "Gentle paracetamol syrup for children to reduce fever and discomfort.",
-    "image": ""
-  },
-  {
-    "name": "Sergel 20",
-    "genericName": "Esomeprazole",
-    "category": "Gastric",
-    "severityLevel": "Medium",
-    "manufacturer": "Eskayef Pharmaceuticals",
-    "dosageForm": "Capsule",
-    "strength": "20mg",
-    "price": 50,
-    "stock": 90,
-    "requiresPrescription": false,
-    "description": "Proton pump inhibitor for acid reflux, heartburn and stomach ulcer relief.",
-    "image": ""
-  },
-  {
-    "name": "Seclo 20",
-    "genericName": "Omeprazole",
-    "category": "Gastric",
-    "severityLevel": "Medium",
-    "manufacturer": "Square Pharmaceuticals",
-    "dosageForm": "Capsule",
-    "strength": "20mg",
-    "price": 40,
-    "stock": 110,
-    "requiresPrescription": false,
-    "description": "Reduces stomach acid production to treat gastritis, reflux and ulcer symptoms.",
-    "image": ""
-  },
-  {
-    "name": "Fexo 120",
-    "genericName": "Fexofenadine",
-    "category": "Cold & Flu",
-    "severityLevel": "Low",
-    "manufacturer": "Square Pharmaceuticals",
-    "dosageForm": "Tablet",
-    "strength": "120mg",
-    "price": 60,
-    "stock": 70,
-    "requiresPrescription": false,
-    "description": "Non-drowsy antihistamine for allergy, sneezing and runny nose relief.",
-    "image": ""
-  },
-  {
-    "name": "Monas 10",
-    "genericName": "Montelukast",
-    "category": "Cold & Flu",
-    "severityLevel": "Medium",
-    "manufacturer": "ACME Laboratories",
-    "dosageForm": "Tablet",
-    "strength": "10mg",
-    "price": 100,
-    "stock": 60,
-    "requiresPrescription": false,
-    "description": "Used for asthma prevention and relief of seasonal allergy symptoms.",
     "image": ""
   },
   {

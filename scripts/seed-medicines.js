@@ -11,8 +11,9 @@ import Medicine from '../models/Medicine.js';
  * manual entries are never overwritten or rewritten by this script.
  *
  * Usage:
- *   node scripts/seed-medicines.js
- *   (also auto-runs once on server boot from index.js)
+ *   node scripts/seed-medicines.js           # seed only if empty (safe, idempotent)
+ *   node scripts/seed-medicines.js --force   # wipe collection + reseed from JSON
+ *   (alias: --reset; server boot always uses the safe path)
  */
 const SEED_FILE = fileURLToPath(new URL('../data/medicines.json', import.meta.url));
 
@@ -117,13 +118,42 @@ const backfillSeverity = async (medicines) => {
 };
 
 /**
- * Seeds the medicine catalog if it is empty. Safe to call on every boot.
+ * Seeds the medicine catalog. Safe to call on every boot.
+ *
+ * - Default: inserts only when the collection is empty, then backfills
+ *   any documents missing `severityLevel` (idempotent).
+ * - `{ force: true }` (standalone `--force` / `--reset` only): wipes the
+ *   collection and re-inserts fresh rows from `data/medicines.json`.
+ *   The file is read and validated BEFORE any deletion, and a run that
+ *   yields zero valid rows never wipes anything.
+ *
+ * @param {{ force?: boolean }} [options]
  * @returns {Promise<number>} number of documents inserted (0 if skipped)
  */
-export const seedMedicines = async () => {
-  const medicines = readSeedFile()
-    .map(normalizeMedicine)
-    .filter(Boolean);
+export const seedMedicines = async ({ force = false } = {}) => {
+  const rows = readSeedFile();
+  const medicines = rows.map(normalizeMedicine).filter(Boolean);
+  const skipped = rows.length - medicines.length;
+
+  if (skipped > 0) {
+    console.warn(
+      `Seed: parsed ${rows.length} rows → ${medicines.length} valid, ${skipped} skipped.`
+    );
+  }
+
+  if (medicines.length === 0) {
+    console.warn('Seed: no valid medicine rows found in data/medicines.json.');
+    return 0;
+  }
+
+  if (force) {
+    const { deletedCount } = await Medicine.deleteMany({});
+    await Medicine.insertMany(medicines);
+    console.log(
+      `Re-seeded ${medicines.length} medicines (replaced ${deletedCount} existing).`
+    );
+    return medicines.length;
+  }
 
   const count = await Medicine.countDocuments();
   if (count > 0) {
@@ -132,21 +162,17 @@ export const seedMedicines = async () => {
     return 0;
   }
 
-  if (medicines.length === 0) {
-    console.warn('Seed: no valid medicine rows found in data/medicines.json.');
-    return 0;
-  }
-
   await Medicine.insertMany(medicines);
   console.log(`Seeded ${medicines.length} medicines from data/medicines.json.`);
   return medicines.length;
 };
 
-// Standalone: `node scripts/seed-medicines.js`
+// Standalone: `node scripts/seed-medicines.js [--force|--reset]`
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const force = process.argv.includes('--force') || process.argv.includes('--reset');
   await connectDB();
   try {
-    await seedMedicines();
+    await seedMedicines({ force });
     process.exit(0);
   } catch (error) {
     console.error('Medicine seed failed:', error.message);
