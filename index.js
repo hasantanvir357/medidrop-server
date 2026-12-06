@@ -5,11 +5,18 @@ import { toNodeHandler } from 'better-auth/node';
 import connectDB from './db.js';
 import { auth } from './auth.js';
 import userRoutes from './routes/user.js';
+import medicineRoutes from './routes/medicineRoutes.js';
+import { seedMedicines } from './scripts/seed-medicines.js';
 
 const app = express();
 
 // Connect MongoDB (Mongoose for app models + native client for Better Auth)
 connectDB();
+
+// Seed the public medicine catalog once, only if it's empty (idempotent).
+seedMedicines().catch((error) =>
+  console.error('Medicine seed error:', error.message)
+);
 
 // CORS: allow the Next.js client with credentials so session cookies work.
 // Must run before the auth handler so preflight OPTIONS requests are answered.
@@ -32,6 +39,9 @@ app.get('/', (req, res) => {
 
 // Protected example routes (requireAuth / requireRole)
 app.use('/api/users', userRoutes);
+
+// Public medicine catalog (read-only)
+app.use('/api/medicines', medicineRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
