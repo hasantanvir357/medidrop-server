@@ -19,7 +19,15 @@ app.use(
     credentials: true,
   })
 );
+// Better Auth handler — Express 5 catch-all (`{*any}`), mounted BEFORE
+// body-parsing middleware because it reads the raw request stream.
+app.all('/api/auth/{*any}', toNodeHandler(auth));
+
 app.use(express.json());
+
+app.get('/', (req, res) => {
+  res.json({ message: 'MediDrop Server & MongoDB Connected!' });
+});
 
 // 2. DB ও Seed
 connectDB();
@@ -30,3 +38,8 @@ app.use('/api/users', userRoutes);
 app.use('/api/medicines', medicineRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/appointments', appointmentRoutes);
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
