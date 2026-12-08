@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose from 'mongoose';
 
 const appointmentSchema = new mongoose.Schema(
   {
@@ -8,15 +8,15 @@ const appointmentSchema = new mongoose.Schema(
     specialty: { type: String, required: true, trim: true },
     appointmentDate: { type: String, required: true, trim: true },
     fee: { type: Number, required: true, min: 0 },
-    notes: { type: String, default: "", trim: true },
+    notes: { type: String, default: '', trim: true },
     status: {
       type: String,
-      enum: ["booked", "completed", "cancelled"],
-      default: "booked",
+      enum: ['booked', 'completed', 'cancelled'],
+      default: 'booked',
       index: true,
     },
   },
   { timestamps: true }
 );
 
-export default mongoose.model("Appointment", appointmentSchema);
+export default mongoose.model('Appointment', appointmentSchema);
