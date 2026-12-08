@@ -1,31 +1,42 @@
 import mongoose from 'mongoose';
 
-/**
- * Public medicine catalog for MediDrop.
- * Read-only endpoints for now (list/details); writes come later.
- */
-const medicineSchema = new mongoose.Schema(
+const orderItemSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
-    genericName: { type: String, required: true, trim: true },
-    category: { type: String, required: true, trim: true },
-    severityLevel: {
-      type: String,
-      enum: ['Low', 'Medium', 'High'],
-      default: 'Low',
+    medicineId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Medicine',
+      required: true,
     },
-    manufacturer: { type: String, required: true, trim: true },
-    dosageForm: { type: String, trim: true },
-    strength: { type: String, trim: true },
+    name: { type: String, required: true, trim: true },
     price: { type: Number, required: true, min: 0 },
-    stock: { type: Number, default: 50 },
-    requiresPrescription: { type: Boolean, default: false },
-    description: { type: String, default: '' },
-    image: { type: String, default: '' },
+    quantity: { type: Number, required: true, min: 1 },
+  },
+  { _id: false }
+);
+
+const orderSchema = new mongoose.Schema(
+  {
+    userId: { type: String, required: true, index: true },
+    userEmail: { type: String, required: true, trim: true },
+    items: {
+      type: [orderItemSchema],
+      validate: [(v) => Array.isArray(v) && v.length > 0, 'Order must have at least one item'],
+    },
+    totalAmount: { type: Number, required: true, min: 0 },
+    deliveryAddress: { type: String, required: true, trim: true },
+    paymentMethod: {
+      type: String,
+      enum: ['COD', 'Stripe', 'Card'],
+      default: 'COD',
+    },
+    status: {
+      type: String,
+      enum: ['pending', 'confirmed', 'delivered', 'cancelled'],
+      default: 'pending',
+      index: true,
+    },
   },
   { timestamps: true }
 );
 
-const Medicine = mongoose.model('Medicine', medicineSchema);
-
-export default Medicine;
+export default mongoose.model('Order', orderSchema);
