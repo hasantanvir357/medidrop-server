@@ -1,63 +1,39 @@
 import { fromNodeHeaders } from 'better-auth/node';
 import { auth } from '../config/auth.js';
 
-/**
- * Authentication & role middleware for MediDrop routes.
- *
- * Usage (Express 5, ES Modules):
- *   import { requireAuth, requireRole } from '../middleware/auth.js';
- *
- *   router.get('/orders', requireAuth, requireRole('user', 'moderator', 'admin'), handler);
- *   router.post('/roles', requireAuth, requireRole('admin'), handler);
- *
- * On success the handlers receive:
- *   req.user    → Better Auth user (id, email, name, role, ...)
- *   req.session → Better Auth session
- */
-
-/**
- * Requires a valid Better Auth session (cookie-based).
- * Attaches `req.user` and `req.session`, or responds 401.
- */
-export const requireAuth = async (req, res, next) => {
+export async function requireAuth(req, res, next) {
   try {
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });
 
-    if (!session) {
-      return res.status(401).json({ message: 'Authentication required' });
+    if (!session || !session.user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Please sign in first to place an order or book an appointment.',
+      });
     }
 
-    req.session = session.session;
     req.user = session.user;
+    req.session = session.session;
     return next();
-  } catch (error) {
-    console.error('requireAuth error:', error.message);
-    return res.status(401).json({ message: 'Authentication required' });
+  } catch {
+    return res.status(401).json({
+      success: false,
+      message: 'Session expired or invalid. Please sign in again.',
+    });
   }
-};
+}
 
-/**
- * Requires one of the given roles. Must run after `requireAuth`.
- * Multi-role users (comma-separated, e.g. "user,moderator") are supported.
- *
- * @param {...('user'|'moderator'|'admin')} roles - allowed roles
- */
-export const requireRole = (...roles) => (req, res, next) => {
-  if (!req.user) {
-    return res.status(401).json({ message: 'Authentication required' });
-  }
-
-  const userRoles = String(req.user.role || 'user')
-    .split(',')
-    .map((role) => role.trim());
-
-  const allowed = roles.some((role) => userRoles.includes(role));
-
-  if (!allowed) {
-    return res.status(403).json({ message: 'Insufficient permissions' });
-  }
-
-  return next();
-};
+export function requireRole(...roles) {
+  return (req, res, next) => {
+    const userRole = req.user?.role || 'user';
+    if (!roles.includes(userRole)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied for your current role.',
+      });
+    }
+    return next();
+  };
+}
