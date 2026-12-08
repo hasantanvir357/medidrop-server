@@ -7,16 +7,18 @@ import { auth } from './config/auth.js';
 import userRoutes from './routes/user.js';
 import medicineRoutes from './routes/medicineRoutes.js';
 import { seedMedicines } from './scripts/seed-medicines.js';
+import orderRoutes from './routes/orderRoutes.js';
+import appointmentRoutes from './routes/appointmentRoutes.js';
 
 const app = express();
+app.use('/api/orders', orderRoutes);
+app.use('/api/appointments', appointmentRoutes);
 
 // Connect MongoDB (Mongoose for app models + native client for Better Auth)
 connectDB();
 
 // Seed the public medicine catalog once, only if it's empty (idempotent).
-seedMedicines().catch((error) =>
-  console.error('Medicine seed error:', error.message)
-);
+seedMedicines().catch((error) => console.error('Medicine seed error:', error.message));
 
 // CORS: allow the Next.js client with credentials so session cookies work.
 // Must run before the auth handler so preflight OPTIONS requests are answered.
