@@ -110,7 +110,7 @@ router.post("/", requireAuth, async (req, res) => {
       const updated = await Medicine.findOneAndUpdate(
         { _id: key, stock: { $gte: units } },
         { $inc: { stock: -units } },
-        { new: true }
+        { returnDocument: "after" }
       );
 
       if (!updated) {
