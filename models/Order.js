@@ -9,7 +9,12 @@ const orderItemSchema = new mongoose.Schema(
     },
     name: { type: String, required: true, trim: true },
     price: { type: Number, required: true, min: 0 },
+    // `quantity` = packs ordered (tablets when mode is "unit", strips when "strip")
     quantity: { type: Number, required: true, min: 1 },
+    mode: { type: String, enum: ["unit", "strip"], default: "unit" },
+    unitsPerStrip: { type: Number, min: 1, default: 1 },
+    // total units deducted from Medicine.stock for this line
+    units: { type: Number, min: 1, default: 1 },
   },
   { _id: false }
 );

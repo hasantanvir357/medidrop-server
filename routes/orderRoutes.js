@@ -43,8 +43,8 @@ router.post("/", requireAuth, async (req, res) => {
   const restoreStock = async (decremented) => {
     try {
       await Promise.all(
-        decremented.map(({ medicineId, quantity }) =>
-          Medicine.updateOne({ _id: medicineId }, { $inc: { stock: quantity } })
+        decremented.map(({ medicineId, units }) =>
+          Medicine.updateOne({ _id: medicineId }, { $inc: { stock: units } })
         )
       );
     } catch (error) {
@@ -62,22 +62,40 @@ router.post("/", requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, message: "Delivery address is required." });
     }
 
-    // একই মেডিসিন একাধিবার এলে পরিমাণ একত্র করে নেওয়া
-    const quantities = new Map();
+    // প্রতিটি আইটেম unit বা strip হিসেবে আসতে পারে; স্টক সবসময় unit-এ কাটা হয়
+    // (একই মেডিসিন একাধিবার এলে units যোগ করে একবারেই ডান পরিমাণ কাটা হয়)
+    const lines = [];
+    const unitsByMedicine = new Map();
     for (const item of items) {
       if (!item || !mongoose.Types.ObjectId.isValid(item.medicineId)) {
         return res.status(400).json({ success: false, message: "Invalid medicine ID in order." });
       }
+      if (item.mode != null && item.mode !== "unit" && item.mode !== "strip") {
+        return res.status(400).json({ success: false, message: 'Order mode must be "unit" or "strip".' });
+      }
+
+      const mode = item.mode === "strip" ? "strip" : "unit";
       const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      const rawUnitsPerStrip = Number(item.unitsPerStrip);
+      // strip মোডে unitsPerStrip না দিলে বা অকেজো হলে ডিফল্ট ১০
+      const unitsPerStrip =
+        mode === "strip"
+          ? Number.isFinite(rawUnitsPerStrip) && rawUnitsPerStrip >= 1
+            ? Math.floor(rawUnitsPerStrip)
+            : 10
+          : 1;
+      const units = mode === "strip" ? qty * unitsPerStrip : qty;
+
       const key = String(item.medicineId);
-      quantities.set(key, (quantities.get(key) || 0) + qty);
+      lines.push({ key, mode, quantity: qty, unitsPerStrip, units });
+      unitsByMedicine.set(key, (unitsByMedicine.get(key) || 0) + units);
     }
 
-    const ids = [...quantities.keys()].map((id) => new mongoose.Types.ObjectId(id));
+    const ids = [...unitsByMedicine.keys()].map((id) => new mongoose.Types.ObjectId(id));
     const medicines = await Medicine.find({ _id: { $in: ids } });
     if (medicines.length !== ids.length) {
       const found = new Set(medicines.map((med) => String(med._id)));
-      const missing = [...quantities.keys()].find((id) => !found.has(id));
+      const missing = [...unitsByMedicine.keys()].find((id) => !found.has(id));
       return res.status(404).json({ success: false, message: `Medicine not found (${missing}).` });
     }
     const medicineById = new Map(medicines.map((med) => [String(med._id), med]));
@@ -87,11 +105,11 @@ router.post("/", requireAuth, async (req, res) => {
     const decremented = [];
     let calculatedTotal = 0;
 
-    for (const [key, qty] of quantities) {
+    for (const [key, units] of unitsByMedicine) {
       // Atomic check-and-decrement: একসাথে দুই রিকোয়েস্ট নেগেটিভ স্টক বানাতে পারবে না
       const updated = await Medicine.findOneAndUpdate(
-        { _id: key, stock: { $gte: qty } },
-        { $inc: { stock: -qty } },
+        { _id: key, stock: { $gte: units } },
+        { $inc: { stock: -units } },
         { new: true }
       );
 
@@ -107,15 +125,22 @@ router.post("/", requireAuth, async (req, res) => {
         });
       }
 
-      decremented.push({ medicineId: key, quantity: qty });
-      calculatedTotal += updated.price * qty;
-      normalizedItems.push({
-        medicineId: updated._id,
-        name: updated.name,
-        price: updated.price,
-        quantity: qty,
-      });
+      decremented.push({ medicineId: key, units });
+      calculatedTotal += updated.price * units;
       stocks.push({ medicineId: updated._id, name: updated.name, stock: updated.stock });
+    }
+
+    for (const line of lines) {
+      const med = medicineById.get(line.key);
+      normalizedItems.push({
+        medicineId: med._id,
+        name: med.name,
+        price: med.price,
+        quantity: line.quantity,
+        mode: line.mode,
+        unitsPerStrip: line.unitsPerStrip,
+        units: line.units,
+      });
     }
 
     let order;
