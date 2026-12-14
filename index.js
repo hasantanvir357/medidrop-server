@@ -9,7 +9,9 @@ import medicineRoutes from './routes/medicineRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import appointmentRoutes from './routes/appointmentRoutes.js';
 import { seedMedicines } from './scripts/seed-medicines.js';
+import adminRoutes from './routes/adminRoutes.js';
 
+app.use('/api/admin', adminRoutes);
 const app = express();
 
 // 1. CORS & Body Parsers আগে বসবে
