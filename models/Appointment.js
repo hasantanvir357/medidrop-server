@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 
 const appointmentSchema = new mongoose.Schema(
   {
-    userId: { type: String, required: true, index: true },
-    userEmail: { type: String, required: true, trim: true },
+    customerId: { type: String, required: true, index: true },
+    customerEmail: { type: String, required: true, trim: true },
     consultantName: { type: String, required: true, trim: true },
     specialty: { type: String, required: true, trim: true },
     appointmentDate: { type: String, required: true, trim: true },
@@ -15,6 +15,7 @@ const appointmentSchema = new mongoose.Schema(
       default: 'booked',
       index: true,
     },
+    cancelReason: { type: String, default: '', trim: true },
   },
   { timestamps: true }
 );
