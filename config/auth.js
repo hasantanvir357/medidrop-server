@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
-import mongoose from 'mongoose';
+import { MongoClient } from 'mongodb';
 
 function isStrongPassword(password) {
   if (typeof password !== 'string') return false;
@@ -10,11 +10,17 @@ function isStrongPassword(password) {
   return minLength && hasUppercase && hasNumber;
 }
 
-const nativeDb = mongoose.connection.getClient().db();
+const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
+if (!mongoUri) {
+  throw new Error('MONGO_URI environment variable is missing in .env');
+}
+
+const client = new MongoClient(mongoUri);
+const nativeDb = client.db();
 
 export const auth = betterAuth({
   database: mongodbAdapter(nativeDb),
-  secret: process.env.BETTER_AUTH_SECRET,
+  secret: process.env.BETTER_AUTH_SECRET || process.env.JWT_SECRET,
   baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:5000',
   trustedOrigins: [process.env.CLIENT_URL || 'http://localhost:3000'],
   emailAndPassword: {
@@ -32,6 +38,7 @@ export const auth = betterAuth({
   },
   socialProviders: {
     google: {
+      enabled: true,
       clientId: process.env.GOOGLE_CLIENT_ID || '',
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
     },
