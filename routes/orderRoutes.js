@@ -1,164 +1,249 @@
-import express from "express";
-import mongoose from "mongoose";
-import Order from "../models/Order.js";
-import Medicine from "../models/Medicine.js";
-import { requireAuth } from "../middleware/auth.js";
+import express from 'express';
+import mongoose from 'mongoose';
+import Stripe from 'stripe';
+import Order from '../models/Order.js';
+import Medicine from '../models/Medicine.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
+const PLATFORM_COMMISSION_RATE = 0.1; // ১০% লভ্যাংশ/কমিশন
 
-// লগইন করা ইউজারের নিজের অর্ডারগুলো দেখা
-router.get("/my", requireAuth, async (req, res) => {
+const stripeClient = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
+
+// Stripe পেমেন্ট ইনটেন্ট (যদি STRIPE_SECRET_KEY থাকে)
+router.post('/create-stripe-intent', requireAuth, async (req, res) => {
   try {
-    const orders = await Order.find({ userId: req.user.id }).sort({ createdAt: -1 });
+    const { amount } = req.body;
+    const numericAmount = Number(amount);
+    if (!numericAmount || numericAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'সঠিক পেমেন্ট অ্যামাউন্ট দিন।' });
+    }
+
+    if (!stripeClient) {
+      return res.status(200).json({
+        success: true,
+        fallbackDummy: true,
+        message: 'Stripe key সেট নেই; টেস্ট/ডামি পেমেন্ট ফ্লো ব্যবহার করা যাবে।',
+      });
+    }
+
+    const paymentIntent = await stripeClient.paymentIntents.create({
+      amount: Math.round(numericAmount * 100),
+      currency: 'bdt',
+      metadata: { userId: req.user.id },
+    });
+
+    return res.status(200).json({
+      success: true,
+      clientSecret: paymentIntent.client_secret,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// কাস্টমারের নিজের অর্ডারগুলো দেখা
+router.get('/my', requireAuth, async (req, res) => {
+  try {
+    const orders = await Order.find({ customerId: req.user.id }).sort({ createdAt: -1 });
     return res.status(200).json({ success: true, orders });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// MongoDB Aggregation Pipeline: ইউজারের অর্ডার স্ট্যাটাস ও খরচের সামারি
-router.get("/summary", requireAuth, async (req, res) => {
+// ভেন্ডর তার ওষুধের ওপর আসা অর্ডারগুলো দেখবে
+router.get('/vendor', requireAuth, requireRole('vendor', 'admin'), async (req, res) => {
   try {
-    const summary = await Order.aggregate([
-      { $match: { userId: req.user.id } },
-      {
-        $group: {
-          _id: "$status",
-          totalOrders: { $sum: 1 },
-          totalSpent: { $sum: "$totalAmount" },
-        },
-      },
-      { $sort: { totalOrders: -1 } },
-    ]);
-
-    return res.status(200).json({ success: true, summary });
+    const query = req.user.role === 'admin' ? {} : { 'items.vendorId': req.user.id };
+    const orders = await Order.find(query).sort({ createdAt: -1 });
+    return res.status(200).json({ success: true, orders });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// নতুন মেডিসিন অর্ডার তৈরি (শুধু লগইন করা ইউজারের জন্য)
-router.post("/", requireAuth, async (req, res) => {
-  // যেসব মেডিসিনের স্টক কেটে ফেলা হয়েছে — ব্যর্থ হলে ফিরিয়ে দিতে হবে
-  const restoreStock = async (decremented) => {
-    try {
-      await Promise.all(
-        decremented.map(({ medicineId, units }) =>
-          Medicine.updateOne({ _id: medicineId }, { $inc: { stock: units } })
-        )
-      );
-    } catch (error) {
-      console.error("Stock rollback failed:", error.message);
-    }
-  };
-
+// MongoDB Aggregation Pipeline: অ্যাডমিনের লভ্যাংশ ও অর্ডার রিপোর্ট
+router.get('/admin/profit-summary', requireAuth, requireRole('admin'), async (_req, res) => {
   try {
-    const { items, deliveryAddress, paymentMethod = "COD" } = req.body;
+    const summary = await Order.aggregate([
+      { $match: { status: { $ne: 'cancelled' } } },
+      {
+        $group: {
+          _id: '$paymentMethod',
+          orderCount: { $sum: 1 },
+          totalRevenue: { $sum: '$totalAmount' },
+          totalProfit: { $sum: '$platformFee' },
+        },
+      },
+      { $sort: { totalRevenue: -1 } },
+    ]);
+
+    const totals = summary.reduce(
+      (acc, row) => {
+        acc.totalOrders += row.orderCount;
+        acc.totalRevenue += row.totalRevenue;
+        acc.totalProfit += row.totalProfit;
+        return acc;
+      },
+      { totalOrders: 0, totalRevenue: 0, totalProfit: 0 }
+    );
+
+    return res.status(200).json({ success: true, totals, byPaymentMethod: summary });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// নতুন অর্ডার তৈরি (STRIPE | COD | DUMMY_CARD) + স্টক মাইনাস
+router.post('/', requireAuth, async (req, res) => {
+  try {
+    const { items, deliveryAddress, paymentMethod = 'COD', dummyCardLast4 = '' } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ success: false, message: "At least one medicine is required." });
+      return res.status(400).json({ success: false, message: 'কার্টে অন্তত একটি ওষুধ থাকতে হবে।' });
     }
     if (!deliveryAddress || !String(deliveryAddress).trim()) {
-      return res.status(400).json({ success: false, message: "Delivery address is required." });
+      return res.status(400).json({ success: false, message: 'ডেলিভারি ঠিকানা আবশ্যক।' });
     }
 
-    // প্রতিটি আইটেম unit বা strip হিসেবে আসতে পারে; স্টক সবসময় unit-এ কাটা হয়
-    // (একই মেডিসিন একাধিবার এলে units যোগ করে একবারেই ডান পরিমাণ কাটা হয়)
-    const lines = [];
-    const unitsByMedicine = new Map();
-    for (const item of items) {
-      if (!item || !mongoose.Types.ObjectId.isValid(item.medicineId)) {
-        return res.status(400).json({ success: false, message: "Invalid medicine ID in order." });
-      }
-      if (item.mode != null && item.mode !== "unit" && item.mode !== "strip") {
-        return res.status(400).json({ success: false, message: 'Order mode must be "unit" or "strip".' });
-      }
-
-      const mode = item.mode === "strip" ? "strip" : "unit";
-      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
-      const rawUnitsPerStrip = Number(item.unitsPerStrip);
-      // strip মোডে unitsPerStrip না দিলে বা অকেজো হলে ডিফল্ট ১০
-      const unitsPerStrip =
-        mode === "strip"
-          ? Number.isFinite(rawUnitsPerStrip) && rawUnitsPerStrip >= 1
-            ? Math.floor(rawUnitsPerStrip)
-            : 10
-          : 1;
-      const units = mode === "strip" ? qty * unitsPerStrip : qty;
-
-      const key = String(item.medicineId);
-      lines.push({ key, mode, quantity: qty, unitsPerStrip, units });
-      unitsByMedicine.set(key, (unitsByMedicine.get(key) || 0) + units);
-    }
-
-    const ids = [...unitsByMedicine.keys()].map((id) => new mongoose.Types.ObjectId(id));
-    const medicines = await Medicine.find({ _id: { $in: ids } });
-    if (medicines.length !== ids.length) {
-      const found = new Set(medicines.map((med) => String(med._id)));
-      const missing = [...unitsByMedicine.keys()].find((id) => !found.has(id));
-      return res.status(404).json({ success: false, message: `Medicine not found (${missing}).` });
-    }
-    const medicineById = new Map(medicines.map((med) => [String(med._id), med]));
+    const allowedMethods = ['STRIPE', 'COD', 'DUMMY_CARD'];
+    const method = allowedMethods.includes(paymentMethod) ? paymentMethod : 'COD';
 
     const normalizedItems = [];
-    const stocks = [];
-    const decremented = [];
-    let calculatedTotal = 0;
+    const stockUpdates = [];
+    let totalAmount = 0;
 
-    for (const [key, units] of unitsByMedicine) {
-      // Atomic check-and-decrement: একসাথে দুই রিকোয়েস্ট নেগেটিভ স্টক বানাতে পারবে না
-      const updated = await Medicine.findOneAndUpdate(
-        { _id: key, stock: { $gte: units } },
-        { $inc: { stock: -units } },
-        { returnDocument: "after" }
+    for (const item of items) {
+      if (!mongoose.Types.ObjectId.isValid(item.medicineId)) {
+        return res.status(400).json({ success: false, message: 'অবৈধ ওষুধের ID।' });
+      }
+
+      const med = await Medicine.findById(item.medicineId);
+      if (!med) {
+        return res.status(404).json({ success: false, message: 'ওষুধ পাওয়া যায়নি।' });
+      }
+
+      const buyMode = item.buyMode === 'strip' ? 'strip' : 'quantity';
+      const orderedCount = Math.max(1, Number(item.quantity) || 1);
+      const unitsPerStrip = Math.max(1, Number(med.unitsPerStrip) || 10);
+      const deductedUnits = buyMode === 'strip' ? orderedCount * unitsPerStrip : orderedCount;
+
+      const unitPrice =
+        buyMode === 'strip'
+          ? Number(med.stripPrice) > 0
+            ? Number(med.stripPrice)
+            : Number(med.price) * unitsPerStrip
+          : Number(med.price);
+
+      // অ্যাটমিক স্টক চেক ও মাইনাস
+      const updatedMed = await Medicine.findOneAndUpdate(
+        { _id: med._id, stock: { $gte: deductedUnits } },
+        { $inc: { stock: -deductedUnits } },
+        { new: true }
       );
 
-      if (!updated) {
-        await restoreStock(decremented);
-        const med = medicineById.get(key);
-        const current = await Medicine.findById(key).select("stock name");
+      if (!updatedMed) {
+        // আগের মাইনাস করা স্টক রোলব্যাক
+        for (const rollback of stockUpdates) {
+          await Medicine.findByIdAndUpdate(rollback.id, {
+            $inc: { stock: rollback.units },
+          });
+        }
         return res.status(400).json({
           success: false,
-          message: `Insufficient stock for ${current?.name || med?.name}. Available: ${
-            current?.stock ?? 0
-          }`,
+          message: `${med.name}-এর পর্যাপ্ত স্টক নেই (প্রয়োজন ${deductedUnits} পিস, আছে ${med.stock} পিস)।`,
         });
       }
 
-      decremented.push({ medicineId: key, units });
-      calculatedTotal += updated.price * units;
-      stocks.push({ medicineId: updated._id, name: updated.name, stock: updated.stock });
-    }
+      stockUpdates.push({ id: med._id, units: deductedUnits });
 
-    for (const line of lines) {
-      const med = medicineById.get(line.key);
+      const lineTotal = unitPrice * orderedCount;
+      totalAmount += lineTotal;
+
       normalizedItems.push({
         medicineId: med._id,
+        vendorId: med.vendorId || 'system',
         name: med.name,
-        price: med.price,
-        quantity: line.quantity,
-        mode: line.mode,
-        unitsPerStrip: line.unitsPerStrip,
-        units: line.units,
+        buyMode,
+        unitPrice,
+        orderedCount,
+        deductedUnits,
+        lineTotal,
       });
     }
 
-    let order;
-    try {
-      order = await Order.create({
-        userId: req.user.id,
-        userEmail: req.user.email,
-        items: normalizedItems,
-        totalAmount: calculatedTotal,
-        deliveryAddress: String(deliveryAddress).trim(),
-        paymentMethod,
-      });
-    } catch (error) {
-      await restoreStock(decremented);
-      throw error;
+    const platformFee = Number((totalAmount * PLATFORM_COMMISSION_RATE).toFixed(2));
+    const paymentStatus = method === 'COD' ? 'UNPAID' : method === 'DUMMY_CARD' ? 'PAID_TEST' : 'PAID';
+
+    const order = await Order.create({
+      customerId: req.user.id,
+      customerEmail: req.user.email || '',
+      items: normalizedItems,
+      totalAmount,
+      platformFee,
+      paymentMethod: method,
+      paymentStatus,
+      status: 'confirmed',
+      deliveryAddress: String(deliveryAddress).trim(),
+      cancelReason: '',
+    });
+
+    return res.status(201).json({
+      success: true,
+      order,
+      cardNote:
+        method === 'DUMMY_CARD' && dummyCardLast4
+          ? `Dummy Card ending in ${String(dummyCardLast4).slice(-4)}`
+          : undefined,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// কাস্টমার কারণবশত নিজের অর্ডার ক্যানসেল করবে + স্টক ফেরত দেবে
+router.patch('/:id/cancel', requireAuth, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'অবৈধ অর্ডার ID।' });
     }
 
-    return res.status(201).json({ success: true, order, stocks });
+    const { cancelReason = '' } = req.body;
+    if (!String(cancelReason).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'অর্ডার ক্যানসেল করার কারণ লিখুন।',
+      });
+    }
+
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'অর্ডার পাওয়া যায়নি।' });
+    }
+
+    if (order.customerId !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'এই অর্ডার ক্যানসেল করার অনুমতি নেই।' });
+    }
+
+    if (order.status === 'cancelled' || order.status === 'delivered') {
+      return res.status(400).json({
+        success: false,
+        message: `এই অর্ডার (${order.status}) এখন ক্যানসেল করা যাবে না।`,
+      });
+    }
+
+    order.status = 'cancelled';
+    order.cancelReason = String(cancelReason).trim();
+    await order.save();
+
+    for (const item of order.items) {
+      await Medicine.findByIdAndUpdate(item.medicineId, {
+        $inc: { stock: item.deductedUnits },
+      });
+    }
+
+    return res.status(200).json({ success: true, order });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
