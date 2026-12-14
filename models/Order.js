@@ -1,47 +1,53 @@
-import mongoose from "mongoose";
+import mongoose from 'mongoose';
 
 const orderItemSchema = new mongoose.Schema(
   {
     medicineId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Medicine",
+      ref: 'Medicine',
       required: true,
     },
+    vendorId: { type: String, default: 'system', index: true },
     name: { type: String, required: true, trim: true },
-    price: { type: Number, required: true, min: 0 },
-    // `quantity` = packs ordered (tablets when mode is "unit", strips when "strip")
-    quantity: { type: Number, required: true, min: 1 },
-    mode: { type: String, enum: ["unit", "strip"], default: "unit" },
-    unitsPerStrip: { type: Number, min: 1, default: 1 },
-    // total units deducted from Medicine.stock for this line
-    units: { type: Number, min: 1, default: 1 },
+    buyMode: { type: String, enum: ['strip', 'quantity'], default: 'quantity' },
+    unitPrice: { type: Number, required: true, min: 0 },
+    orderedCount: { type: Number, required: true, min: 1 },
+    deductedUnits: { type: Number, required: true, min: 1 },
+    lineTotal: { type: Number, required: true, min: 0 },
   },
   { _id: false }
 );
 
 const orderSchema = new mongoose.Schema(
   {
-    userId: { type: String, required: true, index: true },
-    userEmail: { type: String, required: true, trim: true },
+    customerId: { type: String, required: true, index: true },
+    customerEmail: { type: String, required: true, trim: true },
     items: {
       type: [orderItemSchema],
-      validate: [(v) => Array.isArray(v) && v.length > 0, "Order must have at least one item"],
+      validate: [(v) => Array.isArray(v) && v.length > 0, 'অন্তত একটি ওষুধ থাকতে হবে'],
     },
     totalAmount: { type: Number, required: true, min: 0 },
-    deliveryAddress: { type: String, required: true, trim: true },
+    platformFee: { type: Number, required: true, min: 0, default: 0 },
     paymentMethod: {
       type: String,
-      enum: ["COD", "Stripe", "Card"],
-      default: "COD",
+      enum: ['STRIPE', 'COD', 'DUMMY_CARD'],
+      default: 'COD',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['UNPAID', 'PAID_TEST', 'PAID'],
+      default: 'UNPAID',
     },
     status: {
       type: String,
-      enum: ["pending", "confirmed", "delivered", "cancelled"],
-      default: "pending",
+      enum: ['pending', 'confirmed', 'delivered', 'cancelled'],
+      default: 'pending',
       index: true,
     },
+    cancelReason: { type: String, default: '', trim: true },
+    deliveryAddress: { type: String, required: true, trim: true },
   },
   { timestamps: true }
 );
 
-export default mongoose.model("Order", orderSchema);
+export default mongoose.model('Order', orderSchema);
