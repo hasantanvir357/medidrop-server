@@ -1,46 +1,44 @@
-import { fromNodeHeaders } from 'better-auth/node';
 import { auth } from '../config/auth.js';
-
-export function normalizeRole(role) {
-  if (role === 'admin') return 'admin';
-  if (role === 'vendor' || role === 'moderator') return 'vendor';
-  return 'customer';
-}
 
 export async function requireAuth(req, res, next) {
   try {
     const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
+      headers: req.headers,
     });
 
-    if (!session || !session.user) {
+    if (!session?.user) {
       return res.status(401).json({
         success: false,
-        message: 'অনুগ্রহপূর্বক লগইন করুন।',
+        message: 'অনুগ্রহ করে আগে লগইন করুন।',
       });
     }
 
     req.user = {
-      ...session.user,
-      role: normalizeRole(session.user.role),
+      id: session.user.id,
+      email: session.user.email,
+      name: session.user.name,
+      role: session.user.role || 'customer',
     };
-    req.session = session.session;
+
     return next();
   } catch {
     return res.status(401).json({
       success: false,
-      message: 'সেশন মেয়াদোত্তীর্ণ বা অবৈধ। আবার লগইন করুন।',
+      message: 'সেশন যাচাই করা যায়নি।',
     });
   }
 }
 
 export function requireRole(...allowedRoles) {
   return (req, res, next) => {
-    const currentRole = normalizeRole(req.user?.role);
-    if (!allowedRoles.includes(currentRole)) {
+    const role = req.user?.role || 'customer';
+    const normalizedRole = role === 'vendor' ? 'moderator' : role;
+    const normalizedAllowed = allowedRoles.map((r) => (r === 'vendor' ? 'moderator' : r));
+
+    if (!normalizedAllowed.includes(normalizedRole) && !allowedRoles.includes(role)) {
       return res.status(403).json({
         success: false,
-        message: 'এই কাজের জন্য আপনার প্রয়োজনীয় রোল অনুমোদন নেই।',
+        message: 'এই অ্যাকশন করার অনুমতি আপনার নেই।',
       });
     }
     return next();
