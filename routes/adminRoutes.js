@@ -1,18 +1,23 @@
 import express from 'express';
-import { ObjectId } from 'mongodb';
 import mongoose from 'mongoose';
-import { requireAuth, requireRole, normalizeRole } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
+const ALLOWED_ROLES = ['customer', 'moderator', 'admin'];
 
-// সব ইউজার দেখা (admin only)
+function getUsersCollection() {
+  const db = mongoose.connection.db;
+  if (!db) {
+    throw new Error('MongoDB connection is not ready.');
+  }
+  return db.collection('user');
+}
+
 router.get('/users', requireAuth, requireRole('admin'), async (_req, res) => {
   try {
-    const db = mongoose.connection.db;
-    const users = await db
-      .collection('user')
-      .find({}, { projection: { name: 1, email: 1, role: 1, subscriptionActive: 1, createdAt: 1 } })
-      .sort({ createdAt: -1 })
+    const users = await getUsersCollection()
+      .find({}, { projection: { name: 1, email: 1, role: 1, subscriptionActive: 1 } })
+      .sort({ _id: -1 })
       .toArray();
 
     return res.status(200).json({ success: true, users });
@@ -21,37 +26,27 @@ router.get('/users', requireAuth, requireRole('admin'), async (_req, res) => {
   }
 });
 
-// ইউজারের রোল প্রোমোট বা ডিমোট করা (admin <-> vendor <-> customer)
 router.patch('/users/:id/role', requireAuth, requireRole('admin'), async (req, res) => {
   try {
-    const { role, subscriptionActive } = req.body;
-    const nextRole = normalizeRole(role);
-
-    if (!['admin', 'vendor', 'customer'].includes(role)) {
+    const { role } = req.body;
+    if (!ALLOWED_ROLES.includes(role)) {
       return res.status(400).json({
         success: false,
-        message: 'রোল অবশ্যই admin, vendor অথবা customer হতে হবে।',
+        message: 'অবৈধ রোল।',
       });
     }
 
-    const db = mongoose.connection.db;
-    const filter = ObjectId.isValid(req.params.id) ? { _id: new ObjectId(req.params.id) } : { id: req.params.id };
+    const filter = mongoose.Types.ObjectId.isValid(req.params.id)
+      ? { _id: new mongoose.Types.ObjectId(req.params.id) }
+      : { _id: req.params.id };
 
-    const updateFields = { role: nextRole };
-    if (typeof subscriptionActive === 'boolean') {
-      updateFields.subscriptionActive = subscriptionActive;
-    }
-
-    const result = await db
-      .collection('user')
-      .findOneAndUpdate(
-        filter,
-        { $set: updateFields },
-        { returnDocument: 'after', projection: { name: 1, email: 1, role: 1, subscriptionActive: 1 } }
-      );
+    const result = await getUsersCollection().findOneAndUpdate(filter, { $set: { role } }, { returnDocument: 'after' });
 
     if (!result) {
-      return res.status(404).json({ success: false, message: 'ইউজার পাওয়া যায়নি।' });
+      return res.status(404).json({
+        success: false,
+        message: 'ইউজার পাওয়া যায়নি।',
+      });
     }
 
     return res.status(200).json({ success: true, user: result });
